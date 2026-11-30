@@ -128,6 +128,12 @@ void main() {
     expect(tester.widget<AppBar>(find.byType(AppBar)).titleTextStyle?.color,
       Colors.white);
     await save('12-care');
+    await tester.pageBack(); await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('راهنما'));
+    await tester.tap(find.text('راهنما')); await save('15-help');
+    await tester.pageBack(); await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('درباره برنامه'));
+    await tester.tap(find.text('درباره برنامه')); await save('16-about');
 
     // Keep real Flutter-rasterized daytime and nighttime Today examples for
     // design review. Use a separate database because the original app closes

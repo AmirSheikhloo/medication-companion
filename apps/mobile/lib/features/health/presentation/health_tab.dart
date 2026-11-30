@@ -309,7 +309,7 @@ class _HealthTabState extends State<HealthTab> {
       final label = HealthMetric.fromCode(record.metric).label;
       return (!_onlySelectedMetric || record.metric == _metric.name) &&
         '$label ${record.note ?? ''} ${_reading(record.metric, record.primaryMilliunits, record.secondaryMilliunits)}'
-          .contains(_historyQuery.trim());
+          .contains(PersianDate.displayDigits(_historyQuery.trim()));
     }).toList();
     return RefreshIndicator(onRefresh: _reload, child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),

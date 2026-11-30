@@ -378,8 +378,15 @@ class _CareHubScreenState extends State<CareHubScreen>
         ]),
       );
 
+  Widget _emptyState(IconData icon, String title, String subtitle) => ListView(
+    padding: const EdgeInsets.all(14), children: [AppPanel(child: Column(children: [
+      Icon(icon, size: 44, color: AppPalette.brandInk(context)), const SizedBox(height: 12),
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 7),
+      Text(subtitle, textAlign: TextAlign.center, style: TextStyle(color: AppPalette.ink(context, AppColors.muted))),
+    ]))]);
+
   Widget _taskList() {
-    if (_tasks.isEmpty) return const Center(child: Text('هنوز کاری ثبت نشده است.'));
+    if (_tasks.isEmpty) return _emptyState(Icons.fact_check_outlined, 'هنوز کاری ثبت نشده است.', 'با کار جدید، پیگیری آزمایش یا کار مراقبتی را ثبت کنید.');
     final tasks = [..._tasks]..sort((a, b) {
       final aDone = a.status == 'done' ? 1 : 0;
       final bDone = b.status == 'done' ? 1 : 0;
@@ -436,7 +443,7 @@ class _CareHubScreenState extends State<CareHubScreen>
   }
 
   Widget _visitList() {
-    if (_visits.isEmpty) return const Center(child: Text('هنوز ویزیتی ثبت نشده است.'));
+    if (_visits.isEmpty) return _emptyState(Icons.calendar_month_outlined, 'هنوز ویزیتی ثبت نشده است.', 'تاریخ ویزیت و چک‌لیست آن را ثبت کنید.');
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
       itemCount: _visits.length,
@@ -478,7 +485,7 @@ class _CareHubScreenState extends State<CareHubScreen>
   }
 
   Widget _questionList() {
-    if (_questions.isEmpty) return const Center(child: Text('هنوز سؤالی ثبت نشده است.'));
+    if (_questions.isEmpty) return _emptyState(Icons.chat_bubble_outline, 'هنوز سؤالی ثبت نشده است.', 'سؤال‌هایی که می‌خواهید از پزشک بپرسید اینجا ثبت کنید.');
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
       itemCount: _questions.length,
@@ -603,10 +610,16 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+          Text('${items.where((i) => i.enabled && i.checked).length}/${items.where((i) => i.enabled).length}',
+            style: TextStyle(fontWeight: FontWeight.w800, color: AppPalette.brandInk(context))),
           IconButton(tooltip: 'افزودن به $title', onPressed: () => _addCheck(phase),
               icon: const Icon(Icons.add_circle_outline)),
         ]),
-        if (items.isEmpty) const Text('موردی وجود ندارد.'),
+        if (items.isEmpty) const Text('موردی وجود ندارد.')
+        else Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: LinearProgressIndicator(borderRadius: BorderRadius.circular(8),
+            value: items.where((i) => i.enabled).isEmpty ? 0 :
+              items.where((i) => i.enabled && i.checked).length / items.where((i) => i.enabled).length)),
         for (var i = 0; i < items.length; i++)
           Row(children: [
             Checkbox(value: items[i].checked,

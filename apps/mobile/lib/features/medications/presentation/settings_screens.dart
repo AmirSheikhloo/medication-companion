@@ -77,7 +77,7 @@ class ProfilesScreen extends StatelessWidget {
 class ReminderSettingsScreen extends StatefulWidget {
   const ReminderSettingsScreen({super.key, required this.initiallyEnabled,
     required this.onEnable, required this.onDisable, required this.onTest,
-    this.errorMessage, required this.available});
+    this.errorMessage, required this.available, this.onOpenDeviceSettings});
 
   final bool initiallyEnabled;
   final bool available;
@@ -85,6 +85,7 @@ class ReminderSettingsScreen extends StatefulWidget {
   final Future<void> Function() onDisable;
   final Future<void> Function() onTest;
   final String? errorMessage;
+  final VoidCallback? onOpenDeviceSettings;
 
   @override
   State<ReminderSettingsScreen> createState() => _ReminderSettingsScreenState();
@@ -130,11 +131,18 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
         const Divider(height: 1),
         ListTile(leading: const AppIconTile(Icons.calendar_month_outlined),
           title: const Text('تنظیمات یادآوری'),
-          subtitle: const Text('زمان‌بندی طبق برنامه داروهای هر پروفایل')),
+          subtitle: const Text('زمان‌بندی طبق برنامه داروهای هر پروفایل'),
+          trailing: const Icon(Icons.info_outline),
+          onTap: () => showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+            title: const Text('تنظیمات یادآوری'),
+            content: const Text('ساعت، متن و نوع یادآور هر دارو در ویرایش همان دارو تنظیم می‌شود. اعلان پیگیری و ویزیت از بخش پیگیری‌ها مدیریت می‌شود.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('متوجه شدم'))]))),
         const Divider(height: 1),
-        const ListTile(leading: AppIconTile(Icons.battery_std_outlined),
-          title: Text('بررسی تنظیمات باتری'),
-          subtitle: Text('محدودیت باتری ممکن است اعلان‌ها را به تأخیر بیندازد.')),
+        ListTile(leading: const AppIconTile(Icons.battery_std_outlined),
+          title: const Text('بررسی تنظیمات باتری'),
+          subtitle: const Text('از اطلاعات برنامه در اندروید، باتری و مجوزها را بررسی کنید.'),
+          trailing: widget.onOpenDeviceSettings == null ? null : const Icon(Icons.open_in_new),
+          onTap: widget.onOpenDeviceSettings),
       ])),
       const SizedBox(height: 20),
       OutlinedButton.icon(onPressed: _enabled && !_busy ? () async {
@@ -193,8 +201,13 @@ class AboutScreen extends StatelessWidget {
     backgroundColor: AppPalette.surface(context, AppColors.background),
     appBar: AppBar(title: const Text('درباره برنامه')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      const AppSoftHeader(title: 'همراه دارو', icon: Icons.medication_outlined,
-        subtitle: 'مدیریت دارو، موجودی و پیگیری سلامت'),
+      AppWaveBanner(child: Row(children: [
+        const MedicineArtwork(seed: 'همراه دارو', size: 54), const SizedBox(width: 12),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('همراه دارو', style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.w900)),
+          Text('مدیریت دارو، موجودی و پیگیری سلامت', style: TextStyle(color: Colors.white70)),
+        ])),
+      ])),
       const SizedBox(height: 13),
       AppPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('نسخهٔ آزمایشی 0.3.0',

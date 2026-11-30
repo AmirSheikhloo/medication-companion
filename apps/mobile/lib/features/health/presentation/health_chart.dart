@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/storage/app_database.dart';
+import '../../../core/ui/app_design.dart';
 import '../domain/health_metric.dart';
 
 /// Descriptive dots and short adjacent-day segments only. Missing days are
@@ -32,6 +33,8 @@ class HealthChart extends StatelessWidget {
         child: Text('داده قابل‌نمایش در نمودار وجود ندارد.'),
       );
     }
+    final primary = AppPalette.brandInk(context);
+    final secondary = AppPalette.isDark(context) ? const Color(0xFFF9CC76) : const Color(0xFFA64B00);
     return Semantics(
       label: 'نمودار توصیفی ${metric.label} با ${valid.length} نقطه ثبت‌شده',
       child: Column(
@@ -41,18 +44,22 @@ class HealthChart extends StatelessWidget {
             height: 210,
             width: double.infinity,
             child: CustomPaint(
-              painter: _HealthChartPainter(metric, valid),
+              painter: _HealthChartPainter(metric, valid, primary, secondary,
+                AppPalette.border(context), AppPalette.ink(context, AppColors.muted)),
             ),
           ),
           const SizedBox(height: 6),
           Text(
             'از ${healthDateTimeLabel(valid.first.observedAt)}'
             ' تا ${healthDateTimeLabel(valid.last.observedAt)}',
-            style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+            style: TextStyle(fontSize: 11, color: AppPalette.ink(context, AppColors.muted)),
           ),
           if (metric == HealthMetric.pressure)
-            const Text('آبی: عدد بالا • سبز: عدد پایین',
-                style: TextStyle(fontSize: 12)),
+            Wrap(spacing: 16, runSpacing: 6, children: [
+              for (final (label, color) in [('عدد بالا', primary), ('عدد پایین', secondary)])
+                Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.circle, size: 10, color: color),
+                  const SizedBox(width: 5), Text(label, style: const TextStyle(fontSize: 12))]),
+            ]),
           if (metric == HealthMetric.glucose)
             const Text(
               'نقاط قند با شرایط مختلف به هم وصل نمی‌شوند؛ '
@@ -70,7 +77,8 @@ class HealthChart extends StatelessWidget {
 }
 
 class _HealthChartPainter extends CustomPainter {
-  _HealthChartPainter(this.metric, this.entries);
+  _HealthChartPainter(this.metric, this.entries, this.primary, this.secondary, this.grid, this.ink);
+  final Color primary, secondary, grid, ink;
 
   final HealthMetric metric;
   final List<HealthMeasurement> entries;
@@ -100,7 +108,7 @@ class _HealthChartPainter extends CustomPainter {
     final lastMs = entries.last.observedAt.millisecondsSinceEpoch;
     final timeSpan = math.max(lastMs - firstMs, 1);
     final paintAxis = Paint()
-      ..color = const Color(0xFFB0BEC5)
+      ..color = grid
       ..strokeWidth = 1;
     for (var i = 0; i <= 4; i++) {
       final y = top + (bottom - top) * i / 4;
@@ -158,15 +166,15 @@ class _HealthChartPainter extends CustomPainter {
       }
     }
 
-    series(false, const Color(0xFF0277BD));
-    if (metric.hasSecondValue) series(true, const Color(0xFF008577));
+    series(false, primary);
+    if (metric.hasSecondValue) series(true, secondary);
   }
 
   void _label(Canvas canvas, String text, double x, double y) {
     final paragraph = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(color: Color(0xFF546E7A), fontSize: 10),
+        style: TextStyle(color: ink, fontSize: 10),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -175,5 +183,7 @@ class _HealthChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HealthChartPainter oldDelegate) =>
-      oldDelegate.metric != metric || oldDelegate.entries != entries;
+      oldDelegate.metric != metric || oldDelegate.entries != entries ||
+      oldDelegate.primary != primary || oldDelegate.secondary != secondary ||
+      oldDelegate.grid != grid || oldDelegate.ink != ink;
 }

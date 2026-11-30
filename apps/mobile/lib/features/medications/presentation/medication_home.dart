@@ -298,6 +298,15 @@ class _MedicationHomeState extends State<MedicationHome>
     }
   }
 
+  Future<void> _openDeviceSettings() async {
+    try {
+      await _keyboardSettings.invokeMethod<bool>('openAppSettings');
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('از تنظیمات اندروید، بخش برنامه‌ها و همراه دارو را باز کنید.')));
+    }
+  }
+
   Future<void> _openKeyboardSettings() async {
     try {
       await _keyboardSettings.invokeMethod<bool>('openLanguageSettings');
@@ -842,14 +851,12 @@ class _MedicationHomeState extends State<MedicationHome>
   Future<void> _testReminders() async {
     final service = widget.reminderCoordinator;
     if (service == null) return;
-    await _perform(() async {
-      await service.demoInFiveSeconds();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('اعلان تستی برای 5 ثانیه دیگر ثبت شد.')),
-        );
-      }
-    });
+    await service.demoInFiveSeconds();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اعلان تستی برای 5 ثانیه دیگر ثبت شد.')),
+      );
+    }
   }
 
   Future<void> _openStock(Medication medication) async {
@@ -2089,6 +2096,7 @@ class _MedicationHomeState extends State<MedicationHome>
             onEnable: () async { await widget.reminderCoordinator!.enable(); await _reload(); },
             onDisable: () async { await widget.reminderCoordinator!.disable(); await _reload(); },
             onTest: _testReminders, errorMessage: _reminderError,
+            onOpenDeviceSettings: _openDeviceSettings,
           )))),
       _settingsTile(icon: Icons.cloud_upload_outlined,
         title: 'پشتیبان‌گیری', subtitle: 'ساخت و بررسی فایل رمزگذاری‌شده',

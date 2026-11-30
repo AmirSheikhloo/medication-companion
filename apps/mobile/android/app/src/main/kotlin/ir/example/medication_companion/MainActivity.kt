@@ -30,7 +30,15 @@ class MainActivity : FlutterActivity() {
         SecureBackupEngine(applicationContext).sweepAbandonedExportStaging()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "medication_companion/keyboard_settings")
             .setMethodCallHandler { call, result ->
-                if (call.method != "openLanguageSettings") {
+                if (call.method == "openAppSettings") {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")))
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.error("APP_SETTINGS", "تنظیمات برنامه باز نشد", null)
+                    }
+                } else if (call.method != "openLanguageSettings") {
                     result.notImplemented()
                 } else {
                     try {
