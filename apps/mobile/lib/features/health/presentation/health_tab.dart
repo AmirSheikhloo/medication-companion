@@ -312,6 +312,7 @@ class _HealthTabState extends State<HealthTab> {
           .contains(PersianDate.displayDigits(_historyQuery.trim()));
     }).toList();
     return RefreshIndicator(onRefresh: _reload, child: ListView(
+      key: const ValueKey('health-dashboard-scroll'),
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(15, 17, 15, 28), children: [
         Row(children: [
