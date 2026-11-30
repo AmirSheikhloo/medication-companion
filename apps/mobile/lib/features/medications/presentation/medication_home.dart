@@ -298,6 +298,17 @@ class _MedicationHomeState extends State<MedicationHome>
     }
   }
 
+  Future<void> _openDeviceSettings() async {
+    try {
+      await _keyboardSettings.invokeMethod<bool>('openAppSettings');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('از تنظیمات اندروید، بخش برنامه‌ها و همراه دارو را باز کنید.')));
+      }
+    }
+  }
+
   Future<void> _openKeyboardSettings() async {
     try {
       await _keyboardSettings.invokeMethod<bool>('openLanguageSettings');
@@ -322,7 +333,7 @@ class _MedicationHomeState extends State<MedicationHome>
     }
   }
 
-  Future<void> _openCareHub() async {
+  Future<void> _openCareHub([int initialTab = 0]) async {
     final profile = _active;
     if (profile == null) return;
     await Navigator.of(context).push(
@@ -330,7 +341,7 @@ class _MedicationHomeState extends State<MedicationHome>
         builder: (_) => CareHubScreen(
           profile: profile,
           repository: CareRepository(widget.repository.db),
-          reminderCoordinator: widget.careReminderCoordinator,
+          reminderCoordinator: widget.careReminderCoordinator, initialTab: initialTab,
         ),
       ),
     );
@@ -839,29 +850,15 @@ class _MedicationHomeState extends State<MedicationHome>
     if (mounted) setState(() { _showArchived = false; _showHidden = false; });
   }
 
-  Future<void> _enableReminders() async {
-    final service = widget.reminderCoordinator;
-    if (service == null) return;
-    await _perform(() => service.enable());
-  }
-
-  Future<void> _disableReminders() async {
-    final service = widget.reminderCoordinator;
-    if (service == null) return;
-    await _perform(() => service.disable());
-  }
-
   Future<void> _testReminders() async {
     final service = widget.reminderCoordinator;
     if (service == null) return;
-    await _perform(() async {
-      await service.demoInFiveSeconds();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('اعلان تستی برای 5 ثانیه دیگر ثبت شد.')),
-        );
-      }
-    });
+    await service.demoInFiveSeconds();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اعلان تستی برای 5 ثانیه دیگر ثبت شد.')),
+      );
+    }
   }
 
   Future<void> _openStock(Medication medication) async {
@@ -1084,6 +1081,7 @@ class _MedicationHomeState extends State<MedicationHome>
               profile: _active!,
               repository: HealthRepository(widget.repository.db),
               onOpenCareHub: _openCareHub,
+              onOpenCareSection: (tab) => _openCareHub(tab),
             ),
           ]),
         ),
@@ -2031,7 +2029,10 @@ class _MedicationHomeState extends State<MedicationHome>
           const SizedBox(height: 12),
           for (final choice in AppThemeChoice.values)
             Card(child: ListTile(
-              leading: CircleAvatar(backgroundColor: choice.primary),
+              leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                CircleAvatar(radius: 15, backgroundColor: choice.primary),
+                const SizedBox(width: 4), CircleAvatar(radius: 12, backgroundColor: choice.tint),
+              ]),
               title: Text(choice.label),
               trailing: Icon(AppPalette.selected(ctx) == choice
                 ? Icons.check_circle : Icons.radio_button_unchecked,
@@ -2082,6 +2083,11 @@ class _MedicationHomeState extends State<MedicationHome>
             onSelect: (id) => _perform(
               () => widget.profileRepository.selectActiveProfile(id)),
             onAdd: () => _startGuest(false),
+            onRename: (id, name) async {
+              await widget.profileRepository.renameProfile(id, name);
+              await _reload();
+              _queueReminderRefresh();
+            },
           )))),
       _settingsTile(icon: Icons.notifications_active_outlined,
         title: 'یادآوری‌ها', subtitle: 'تنظیم هشدار مصرف و اعلان‌ها',
@@ -2089,8 +2095,10 @@ class _MedicationHomeState extends State<MedicationHome>
           builder: (_) => ReminderSettingsScreen(
             initiallyEnabled: _remindersEnabled,
             available: widget.reminderCoordinator != null,
-            onEnable: _enableReminders, onDisable: _disableReminders,
+            onEnable: () async { await widget.reminderCoordinator!.enable(); await _reload(); },
+            onDisable: () async { await widget.reminderCoordinator!.disable(); await _reload(); },
             onTest: _testReminders, errorMessage: _reminderError,
+            onOpenDeviceSettings: _openDeviceSettings,
           )))),
       _settingsTile(icon: Icons.cloud_upload_outlined,
         title: 'پشتیبان‌گیری', subtitle: 'ساخت و بررسی فایل رمزگذاری‌شده',
@@ -2106,7 +2114,7 @@ class _MedicationHomeState extends State<MedicationHome>
       _settingsTile(icon: Icons.help_outline_rounded,
         title: 'راهنما', subtitle: 'راهنمای استفاده از همراه دارو',
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(
-          builder: (_) => const AboutScreen(buildNumber: _betaRunNumber)))),
+          builder: (_) => const HelpScreen()))),
       _settingsTile(icon: Icons.info_outline_rounded,
         title: 'درباره برنامه', subtitle: 'نسخه و اطلاعات حریم خصوصی',
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(

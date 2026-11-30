@@ -17,7 +17,11 @@ void main() {
       home: Scaffold(body: HealthTab(profile: profile, repository: health)),
     ));
     await tester.pumpAndSettle();
+    final scroll = find.descendant(of: find.byKey(const ValueKey('health-dashboard-scroll')),
+      matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.textContaining('داده‌ای ثبت نشده'), 160, scrollable: scroll);
     expect(find.textContaining('داده‌ای ثبت نشده'), findsOneWidget);
+    await tester.ensureVisible(find.text('ثبت فشار خون'));
     await tester.tap(find.text('ثبت فشار خون'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextField);
@@ -26,9 +30,14 @@ void main() {
     await tester.ensureVisible(find.text('ذخیره اندازه‌گیری'));
     await tester.tap(find.text('ذخیره اندازه‌گیری'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.textContaining('125/81').last, 160);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('health-metric-pressure')), -160, scrollable: scroll);
+    expect(find.byKey(const ValueKey('health-metric-pulse')), findsOneWidget);
     expect(find.textContaining('125/81'), findsWidgets);
     expect(find.text('اندازه‌گیری ذخیره شد.'), findsOneWidget);
     expect((await health.measurementsFor(profileId: profile.id)), hasLength(1));
+    await tester.ensureVisible(find.byKey(const ValueKey('health-metric-pulse')));
+    await tester.tap(find.byKey(const ValueKey('health-metric-pulse')));
+    await tester.pumpAndSettle();
+    expect(find.text('ثبت ضربان قلب'), findsOneWidget);
   });
 }

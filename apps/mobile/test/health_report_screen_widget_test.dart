@@ -31,8 +31,13 @@ void main() {
     expect(find.textContaining('نمایش به پزشک'), findsOneWidget);
     expect(find.text('پروفایل: ${profile.displayName}'), findsOneWidget);
     expect(find.text('تعداد ثبت‌ها: 1'), findsOneWidget);
-    expect(find.text('آمار توصیفی'), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
+    await tester.scrollUntilVisible(find.text('آمار توصیفی'), 180,
+      scrollable: find.byType(Scrollable).first);
+    expect(find.text('آمار توصیفی'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('میانگین توصیفی: 72'), 180,
+      scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('میانگین توصیفی: 72'), findsOneWidget);
   });
 
   testWidgets('report with no records clearly says no measurements',

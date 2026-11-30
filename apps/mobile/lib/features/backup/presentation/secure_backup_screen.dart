@@ -265,16 +265,16 @@ class _SecureBackupScreenState extends State<SecureBackupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppPalette.surface(context, AppColors.background),
         appBar: AppBar(title: const Text('پشتیبان‌گیری'),
-          backgroundColor: AppColors.primary, foregroundColor: Colors.white,
+          backgroundColor: AppPalette.brand(context), foregroundColor: Colors.white,
           titleTextStyle: AppTypography.onPrimaryAppBar),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
           children: [
-            const AppSoftHeader(title: 'محلی و آفلاین',
+            const AppPanel(color: AppColors.mint, child: AppSoftHeader(title: 'محلی و آفلاین',
               subtitle: 'پشتیبان فقط با رمز انتخابی شما ساخته می‌شود.',
-              icon: Icons.wifi_off_outlined),
+              icon: Icons.wifi_off_outlined)),
             const SizedBox(height: 16),
             const AppSectionHeading('ساخت فایل پشتیبان',
               icon: Icons.lock_outline_rounded),
@@ -285,8 +285,8 @@ class _SecureBackupScreenState extends State<SecureBackupScreen> {
               'اعلان‌های سیستم از روی اطلاعات بازسازی می‌شوند و در خود فایل ذخیره نمی‌شوند.',
             ),
             const SizedBox(height: 12),
-            const Card(
-              color: AppColors.amberLight,
+            const AppPanel(
+              color: AppPalette.warningSurface,
               child: Padding(
                 padding: EdgeInsets.all(14),
                 child: Text(
@@ -333,7 +333,7 @@ class _SecureBackupScreenState extends State<SecureBackupScreen> {
             const SizedBox(height: 30),
             const Divider(),
             const SizedBox(height: 12),
-            const AppSoftHeader(title: 'بررسی فایل پشتیبان موجود',
+            const AppSoftHeader(tinted: true, title: 'بررسی فایل پشتیبان موجود',
               subtitle: 'پیش‌نمایش امن و فقط‌خواندنی؛ بدون جایگزینی اطلاعات.',
               icon: Icons.fact_check_outlined),
             const SizedBox(height: 8),
@@ -376,11 +376,16 @@ class _SecureBackupScreenState extends State<SecureBackupScreen> {
             ],
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Colors.red)),
+              AppPanel(color: AppPalette.dangerSurface, child: Text(_error!,
+                style: TextStyle(color: AppPalette.alertInk(context, true)))),
             ],
             if (_result != null) ...[
               const SizedBox(height: 12),
-              SelectableText(_result!, style: const TextStyle(color: AppColors.primary)),
+              AppPanel(child: Row(children: [
+                Icon(Icons.check_circle_outline, color: AppPalette.ink(context, AppColors.success)),
+                const SizedBox(width: 8), Expanded(child: SelectableText(_result!,
+                  style: TextStyle(color: AppPalette.ink(context, AppColors.ink)))),
+              ])),
             ],
             if (_importCounts != null && _currentCounts != null) ...[
               const SizedBox(height: 16),

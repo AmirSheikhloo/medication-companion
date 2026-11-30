@@ -35,11 +35,12 @@ String _repeatLabel(String rule) => switch (rule) {
 
 class CareHubScreen extends StatefulWidget {
   const CareHubScreen({super.key, required this.profile, required this.repository,
-      this.reminderCoordinator});
+      this.reminderCoordinator, this.initialTab = 0});
 
   final Profile profile;
   final CareRepository repository;
   final CareReminderCoordinator? reminderCoordinator;
+  final int initialTab;
 
   @override
   State<CareHubScreen> createState() => _CareHubScreenState();
@@ -47,7 +48,8 @@ class CareHubScreen extends StatefulWidget {
 
 class _CareHubScreenState extends State<CareHubScreen>
     with WidgetsBindingObserver {
-  int _tab = 0;
+  late int _tab = widget.initialTab.clamp(0, 2).toInt();
+  bool _loaded = false;
   bool _loading = true;
   List<CareTask> _tasks = [];
   List<CareVisit> _visits = [];
@@ -132,7 +134,7 @@ class _CareHubScreenState extends State<CareHubScreen>
   }
 
   Future<void> _reload() async {
-    if (mounted) setState(() => _loading = true);
+    if (mounted && !_loaded) setState(() => _loading = true);
     try {
       final profileId = widget.profile.id;
       final tasks = await widget.repository.tasksFor(profileId);
@@ -147,6 +149,7 @@ class _CareHubScreenState extends State<CareHubScreen>
         _medications = medications;
         _error = null;
         _loading = false;
+        _loaded = true;
       });
     } catch (e) {
       if (mounted) setState(() { _error = '$e'; _loading = false; });
@@ -300,13 +303,14 @@ class _CareHubScreenState extends State<CareHubScreen>
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? Center(child: Text('خطا: $_error'))
+                ? Center(child: TextButton.icon(onPressed: _reload, icon: const Icon(Icons.refresh), label: Text('خطا: $_error')))
                 : Column(
                     children: [
-                      const Padding(padding: EdgeInsets.fromLTRB(12, 12, 12, 8),
-                        child: AppSoftHeader(title: 'پیگیری‌های مراقبتی',
-                          subtitle: 'کارهای پزشکی، ویزیت‌ها و سؤال‌های پزشک',
-                          icon: Icons.fact_check_outlined)),
+                      Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                        child: AppPanel(color: AppColors.mint, padding: const EdgeInsets.all(10),
+                          child: AppSoftHeader(title: 'پیگیری‌های مراقبتی',
+                            subtitle: '${_tasks.where((t) => t.status != 'done').length} کار باز · ${_visits.where((v) => v.status == 'scheduled').length} ویزیت برنامه‌ریزی‌شده',
+                            icon: Icons.fact_check_outlined))),
                       Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Container(
                           decoration: BoxDecoration(color: AppPalette.surface(context, AppColors.mint),
@@ -315,16 +319,16 @@ class _CareHubScreenState extends State<CareHubScreen>
                             for (var i = 0; i < 3; i++)
                               Expanded(child: InkWell(
                                 onTap: () => setState(() => _tab = i),
-                                child: Container(
+                                child: AnimatedContainer(duration: AppMotion.duration(context), curve: AppMotion.curve,
                                   alignment: Alignment.center,
                                   margin: const EdgeInsets.all(4),
                                   padding: const EdgeInsets.symmetric(vertical: 9),
                                   decoration: BoxDecoration(
-                                    color: _tab == i ? AppPalette.surface(context, AppColors.accent) : null,
+                                    color: _tab == i ? AppPalette.brand(context) : null,
                                     borderRadius: BorderRadius.circular(10)),
                                   child: Text(['کارها', 'ویزیت‌ها', 'سؤال‌ها'][i],
                                     style: TextStyle(fontWeight: FontWeight.bold,
-                                      fontSize: 12, color: AppPalette.ink(context, AppColors.primaryDark))),
+                                      fontSize: 12, color: _tab == i ? Colors.white : AppPalette.ink(context, AppColors.ink))),
                                 ),
                               )),
                           ]))),
@@ -342,9 +346,10 @@ class _CareHubScreenState extends State<CareHubScreen>
                       Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
                         child: AppGradientButton(label: ['کار جدید', 'ویزیت جدید', 'سؤال جدید'][_tab],
                           icon: Icons.add, onPressed: _add, light: true)),
-                      Expanded(child: IndexedStack(index: _tab, children: [
-                        _taskList(), _visitList(), _questionList(),
-                      ])),
+                      Expanded(child: AnimatedSwitcher(duration: AppMotion.duration(context),
+                        child: KeyedSubtree(key: ValueKey(_tab), child: switch (_tab) {
+                          0 => _taskList(), 1 => _visitList(), _ => _questionList(),
+                        }))),
                     ],
                   ),
       );
@@ -373,8 +378,15 @@ class _CareHubScreenState extends State<CareHubScreen>
         ]),
       );
 
+  Widget _emptyState(IconData icon, String title, String subtitle) => ListView(
+    padding: const EdgeInsets.all(14), children: [AppPanel(child: Column(children: [
+      Icon(icon, size: 44, color: AppPalette.brandInk(context)), const SizedBox(height: 12),
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 7),
+      Text(subtitle, textAlign: TextAlign.center, style: TextStyle(color: AppPalette.ink(context, AppColors.muted))),
+    ]))]);
+
   Widget _taskList() {
-    if (_tasks.isEmpty) return const Center(child: Text('هنوز کاری ثبت نشده است.'));
+    if (_tasks.isEmpty) return _emptyState(Icons.fact_check_outlined, 'هنوز کاری ثبت نشده است.', 'با کار جدید، پیگیری آزمایش یا کار مراقبتی را ثبت کنید.');
     final tasks = [..._tasks]..sort((a, b) {
       final aDone = a.status == 'done' ? 1 : 0;
       final bDone = b.status == 'done' ? 1 : 0;
@@ -431,7 +443,7 @@ class _CareHubScreenState extends State<CareHubScreen>
   }
 
   Widget _visitList() {
-    if (_visits.isEmpty) return const Center(child: Text('هنوز ویزیتی ثبت نشده است.'));
+    if (_visits.isEmpty) return _emptyState(Icons.calendar_month_outlined, 'هنوز ویزیتی ثبت نشده است.', 'تاریخ ویزیت و چک‌لیست آن را ثبت کنید.');
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
       itemCount: _visits.length,
@@ -473,7 +485,7 @@ class _CareHubScreenState extends State<CareHubScreen>
   }
 
   Widget _questionList() {
-    if (_questions.isEmpty) return const Center(child: Text('هنوز سؤالی ثبت نشده است.'));
+    if (_questions.isEmpty) return _emptyState(Icons.chat_bubble_outline, 'هنوز سؤالی ثبت نشده است.', 'سؤال‌هایی که می‌خواهید از پزشک بپرسید اینجا ثبت کنید.');
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
       itemCount: _questions.length,
@@ -598,10 +610,16 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+          Text('${items.where((i) => i.enabled && i.checked).length}/${items.where((i) => i.enabled).length}',
+            style: TextStyle(fontWeight: FontWeight.w800, color: AppPalette.brandInk(context))),
           IconButton(tooltip: 'افزودن به $title', onPressed: () => _addCheck(phase),
               icon: const Icon(Icons.add_circle_outline)),
         ]),
-        if (items.isEmpty) const Text('موردی وجود ندارد.'),
+        if (items.isEmpty) const Text('موردی وجود ندارد.')
+        else Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: LinearProgressIndicator(borderRadius: BorderRadius.circular(8),
+            value: items.where((i) => i.enabled).isEmpty ? 0 :
+              items.where((i) => i.enabled && i.checked).length / items.where((i) => i.enabled).length)),
         for (var i = 0; i < items.length; i++)
           Row(children: [
             Checkbox(value: items[i].checked,

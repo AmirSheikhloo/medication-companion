@@ -164,8 +164,8 @@ class _HealthReportScreenState extends State<HealthReportScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          AppSectionHeading('پروفایل: ${widget.profile.displayName}',
-              icon: Icons.assignment_ind_outlined),
+          AppPanel(color: AppColors.mint, child: AppSectionHeading('پروفایل: ${widget.profile.displayName}',
+              icon: Icons.assignment_ind_outlined)),
           const SizedBox(height: 6),
           const Text(
             'اطلاعات ثبت‌شده توسط کاربر/مراقب؛ تأیید پزشکی نشده.',
@@ -210,8 +210,11 @@ class _HealthReportScreenState extends State<HealthReportScreen> {
               label: Text(_error!),
             )
           else ...[
-            Text('تعداد ثبت‌ها: ${_records.length}',
-                style: Theme.of(context).textTheme.titleMedium),
+            AppPanel(child: Row(children: [
+              const AppIconTile(Icons.bar_chart_outlined), const SizedBox(width: 10),
+              Expanded(child: Text('تعداد ثبت‌ها: ${_records.length}',
+                style: Theme.of(context).textTheme.titleMedium)),
+            ])),
             const SizedBox(height: 10),
             if (_records.isEmpty)
               const Card(
