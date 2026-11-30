@@ -54,6 +54,16 @@ class ProfileRepository {
         .getSingle();
   }
 
+  Future<void> renameProfile(String id, String displayName) async {
+    final name = displayName.trim();
+    if (name.isEmpty || name.length > 80) {
+      throw ArgumentError('نام پروفایل باید بین 1 تا 80 نویسه باشد.');
+    }
+    final count = await (db.update(db.profiles)..where((t) => t.id.equals(id)))
+      .write(ProfilesCompanion(displayName: Value(name)));
+    if (count != 1) throw StateError('پروفایل پیدا نشد.');
+  }
+
   Future<void> selectActiveProfile(String id) async {
     final found = await (db.select(db.profiles)
           ..where((t) => t.id.equals(id)))

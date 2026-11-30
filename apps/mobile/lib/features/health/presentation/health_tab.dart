@@ -14,11 +14,12 @@ import 'health_report_screen.dart';
 
 class HealthTab extends StatefulWidget {
   const HealthTab({super.key, required this.profile, required this.repository,
-    this.onOpenCareHub});
+    this.onOpenCareHub, this.onOpenCareSection});
 
   final Profile profile;
   final HealthRepository repository;
   final VoidCallback? onOpenCareHub;
+  final ValueChanged<int>? onOpenCareSection;
 
   @override
   State<HealthTab> createState() => _HealthTabState();
@@ -32,8 +33,9 @@ class _HealthTabState extends State<HealthTab> {
   String? _error;
   List<HealthMeasurement> _records = [];
   List<HealthMeasurement> _recentCombined = [];
-  HealthMeasurement? _lastPressure;
-  HealthMeasurement? _lastWeight;
+  Map<HealthMetric, HealthMeasurement> _latest = {};
+  String _historyQuery = '';
+  bool _onlySelectedMetric = false;
   int _ticket = 0;
 
   @override
@@ -48,6 +50,8 @@ class _HealthTabState extends State<HealthTab> {
     if (oldWidget.profile.id != widget.profile.id) {
       _records = [];
       _recentCombined = [];
+      _latest = {};
+      _historyQuery = '';
       _reload();
     }
   }
@@ -61,18 +65,17 @@ class _HealthTabState extends State<HealthTab> {
         metric: _metric,
         days: _days,
       );
-      final pressure = await widget.repository.measurementsFor(
-        profileId: widget.profile.id, metric: HealthMetric.pressure, days: 3650);
-      final weight = await widget.repository.measurementsFor(
-        profileId: widget.profile.id, metric: HealthMetric.weight, days: 3650);
-      final recent = await widget.repository.measurementsFor(
-        profileId: widget.profile.id, days: 30);
+      final all = await widget.repository.measurementsFor(profileId: widget.profile.id);
+      final latest = <HealthMetric, HealthMeasurement>{};
+      for (final record in all) {
+        latest.putIfAbsent(HealthMetric.fromCode(record.metric), () => record);
+      }
+      final recent = all;
       if (!mounted || ticket != _ticket) return;
       setState(() {
         _records = entries;
         _recentCombined = recent;
-        _lastPressure = pressure.isEmpty ? null : pressure.first;
-        _lastWeight = weight.isEmpty ? null : weight.first;
+        _latest = latest;
         _error = null;
         _loading = false;
       });
@@ -229,165 +232,198 @@ class _HealthTabState extends State<HealthTab> {
   @override
   Widget build(BuildContext context) => _healthDashboard(context);
 
-  Widget _healthDashboard(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(15, 17, 15, 28),
-    children: [
-      Text('سلامت', style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-        color: AppPalette.ink(context, AppColors.primaryDark), fontWeight: FontWeight.w900)),
-      const SizedBox(height: 13),
-      const AppSoftHeader(title: 'سلامت من',
-        icon: Icons.favorite_rounded,
-        subtitle: 'اندازه‌گیری‌ها، سوابق و پیگیری‌های مراقبتی'),
-      const SizedBox(height: 14),
-      Row(children: [
-        Expanded(child: AppPanel(
-          padding: const EdgeInsets.all(13),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Icon(Icons.favorite_outline,
-              color: AppPalette.ink(context, AppColors.primary), size: 19), SizedBox(width: 5),
-              Expanded(child: Text('فشار خون', style: TextStyle(
-                fontWeight: FontWeight.w800, fontSize: 12)))]),
-            const SizedBox(height: 6),
-            Text(_lastPressure == null ? '—' :
-              PersianDate.displayDigits('${HealthNumber.format(_lastPressure!.primaryMilliunits)}/'
-                '${HealthNumber.format(_lastPressure!.secondaryMilliunits!)}'),
-              maxLines: 1, style: TextStyle(fontWeight: FontWeight.w900,
-                fontSize: 22, color: AppPalette.ink(context, AppColors.primaryDark))),
-            Text('میلی‌متر جیوه', style: TextStyle(color: AppPalette.ink(context, AppColors.muted),
-              fontSize: 10)),
-          ]))),
-        const SizedBox(width: 9),
-        Expanded(child: AppPanel(
-          padding: const EdgeInsets.all(13),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Icon(Icons.monitor_weight_outlined,
-              color: AppPalette.ink(context, AppColors.primary), size: 19), SizedBox(width: 5),
-              Expanded(child: Text('وزن', style: TextStyle(
-                fontWeight: FontWeight.w800, fontSize: 12)))]),
-            const SizedBox(height: 6),
-            Text(_lastWeight == null ? '—' :
-              PersianDate.displayDigits(HealthNumber.format(_lastWeight!.primaryMilliunits)),
-              maxLines: 1, style: TextStyle(fontWeight: FontWeight.w900,
-                fontSize: 22, color: AppPalette.ink(context, AppColors.primaryDark))),
-            Text('کیلوگرم', style: TextStyle(color: AppPalette.ink(context, AppColors.muted),
-              fontSize: 10)),
-          ]))),
-      ]),
-      const SizedBox(height: 17),
-      const AppSectionHeading('اندازه‌گیری‌های اخیر', icon: Icons.show_chart),
-      const SizedBox(height: 9),
-      AppPanel(padding: const EdgeInsets.all(10), child: Column(children: [
-        if (!_loading && _records.isNotEmpty) ...[
-          HealthChart(metric: _metric, records: _records),
-          Divider(height: 13, color: AppPalette.surface(context, AppColors.outline)),
+  IconData _metricIcon(HealthMetric metric) => switch (metric) {
+    HealthMetric.pressure => Icons.monitor_heart_outlined,
+    HealthMetric.glucose => Icons.water_drop_outlined,
+    HealthMetric.weight => Icons.monitor_weight_outlined,
+    HealthMetric.pulse => Icons.favorite_border,
+  };
+
+  void _selectMetric(HealthMetric metric) {
+    if (_metric == metric || _busy) return;
+    setState(() { _metric = metric; _records = []; });
+    _reload();
+  }
+
+  Widget _metricTile(HealthMetric metric) {
+    final last = _latest[metric];
+    final selected = _metric == metric;
+    final value = last == null ? '—' :
+      '${HealthNumber.format(last.primaryMilliunits)}${last.secondaryMilliunits == null ? '' : '/${HealthNumber.format(last.secondaryMilliunits!)}'}';
+    return Material(color: Colors.transparent, child: InkWell(
+      borderRadius: BorderRadius.circular(13), onTap: _busy ? null : () => _selectMetric(metric),
+      child: AnimatedContainer(
+        key: ValueKey('health-metric-${metric.name}'),
+        duration: AppMotion.duration(context), curve: AppMotion.curve,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: selected ? AppPalette.tint(context) : AppPalette.card(context),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: selected ? AppPalette.brandInk(context) : AppPalette.border(context), width: .8)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(_metricIcon(metric), size: 20, color: AppPalette.brandInk(context)),
+            const SizedBox(width: 6),
+            Expanded(child: Text(metric.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
+            if (selected) Icon(Icons.check_circle, size: 14, color: AppPalette.brandInk(context)),
+          ]),
+          const SizedBox(height: 7),
+          Text(value, textDirection: TextDirection.ltr, maxLines: 1,
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: AppPalette.ink(context, AppColors.ink))),
+          Text(last == null ? 'هنوز ثبت نشده' : '${metric.unit} · ${persianDateLabel(last.observedAt)}',
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: AppPalette.ink(context, AppColors.muted))),
+        ]),
+      ),
+    ));
+  }
+
+  Widget _recordTile(HealthMeasurement record) {
+    final metric = HealthMetric.fromCode(record.metric);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      leading: AppIconTile(_metricIcon(metric)),
+      title: Text(_reading(record.metric, record.primaryMilliunits, record.secondaryMilliunits),
+        style: const TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: Text('${metric.label} · ${persianDateLabel(record.observedAt, showTime: true)}'
+        '${record.note?.isNotEmpty == true ? '\n${record.note}' : ''}',
+        maxLines: 3, overflow: TextOverflow.ellipsis),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'گزینه‌های اندازه‌گیری', enabled: !_busy,
+        onSelected: (action) {
+          if (action == 'edit') _edit(record);
+          if (action == 'history') _history(record);
+          if (action == 'archive') _archive(record);
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'edit', child: Text('اصلاح ثبت')),
+          PopupMenuItem(value: 'history', child: Text('تاریخچه اصلاحات')),
+          PopupMenuItem(value: 'archive', child: Text('بایگانی')),
         ],
-        if (_loading) const Center(child: CircularProgressIndicator()),
-        if (_error != null) ListTile(title: Text(_error!),
-          trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: _reload)),
-        if (!_loading && _error == null && _records.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Column(children: [
-              Icon(Icons.monitor_heart_outlined, color: AppPalette.ink(context, AppColors.primary),
-                size: 39),
-              const SizedBox(height: 8),
-              Text(PersianDate.displayDigits(
-                'در $_days روز گذشته برای ${_metric.label} داده‌ای ثبت نشده است.'),
-                textAlign: TextAlign.center),
-            ])),
-        if (_recentCombined.isNotEmpty) ...[
-          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            decoration: BoxDecoration(color: AppPalette.surface(context, AppColors.mint),
-              borderRadius: BorderRadius.circular(9)),
-            child: const Row(children: [
-              Expanded(child: Text('تاریخ و ساعت', style: TextStyle(
-                fontWeight: FontWeight.w700, fontSize: 11))),
-              Expanded(child: Text('نوع', style: TextStyle(
-                fontWeight: FontWeight.w700, fontSize: 11))),
-              Expanded(child: Text('اندازه‌گیری', style: TextStyle(
-                fontWeight: FontWeight.w700, fontSize: 11))),
-              SizedBox(width: 36),
-            ])),
-          for (var i = 0; i < _recentCombined.length && i < 5; i++) ...[
-            if (i != 0) Divider(height: 1, color: AppPalette.border(context).withValues(alpha: .65)),
-            Row(children: [
-              Expanded(child: Text(healthDateTimeLabel(_recentCombined[i].observedAt),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10))),
-              Expanded(child: Text(HealthMetric.fromCode(_recentCombined[i].metric).label,
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10))),
-              Expanded(child: Text(_reading(_recentCombined[i].metric,
-                _recentCombined[i].primaryMilliunits, _recentCombined[i].secondaryMilliunits),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11))),
-              PopupMenuButton<String>(
-                tooltip: 'گزینه‌های اندازه‌گیری',
-                enabled: !_busy,
-                onSelected: (action) {
-                  if (action == 'edit') _edit(_recentCombined[i]);
-                  if (action == 'history') _history(_recentCombined[i]);
-                  if (action == 'archive') _archive(_recentCombined[i]);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('اصلاح ثبت')),
-                  PopupMenuItem(value: 'history', child: Text('تاریخچه اصلاحات')),
-                  PopupMenuItem(value: 'archive', child: Text('بایگانی')),
-                ],
-              ),
-            ]),
-          ],
+      ),
+      onTap: _busy ? null : () => _edit(record),
+    );
+  }
+
+  Widget _healthDashboard(BuildContext context) {
+    final filtered = _recentCombined.where((record) {
+      final label = HealthMetric.fromCode(record.metric).label;
+      return (!_onlySelectedMetric || record.metric == _metric.name) &&
+        '$label ${record.note ?? ''} ${_reading(record.metric, record.primaryMilliunits, record.secondaryMilliunits)}'
+          .contains(_historyQuery.trim());
+    }).toList();
+    return RefreshIndicator(onRefresh: _reload, child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(15, 17, 15, 28), children: [
+        Row(children: [
+          Expanded(child: Text('سلامت', style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: AppPalette.ink(context, AppColors.ink), fontWeight: FontWeight.w900))),
+          Icon(Icons.person_outline, color: AppPalette.brandInk(context), size: 19),
+          const SizedBox(width: 5),
+          Flexible(child: Text(PersianDate.displayDigits(widget.profile.displayName),
+            overflow: TextOverflow.ellipsis, style: TextStyle(color: AppPalette.brandInk(context), fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 12),
+        AppWaveBanner(child: Row(children: [
+          const Icon(Icons.monitor_heart_outlined, color: Colors.white, size: 34),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('سلامت من', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+            Text('${_latest.length} از 4 شاخص دارای سابقه ثبت', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ])),
+        ])),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: _metricTile(HealthMetric.pressure)), const SizedBox(width: 9),
+          Expanded(child: _metricTile(HealthMetric.weight)),
+        ]),
+        const SizedBox(height: 9),
+        Row(children: [
+          Expanded(child: _metricTile(HealthMetric.glucose)), const SizedBox(width: 9),
+          Expanded(child: _metricTile(HealthMetric.pulse)),
+        ]),
+        const SizedBox(height: 12),
+        AppGradientButton(label: 'ثبت ${_metric.label}', icon: Icons.add,
+          onPressed: _busy ? null : () => _edit()),
+        const SizedBox(height: 18),
+        AppSectionHeading('روند ${_metric.label}', icon: Icons.show_chart),
+        const SizedBox(height: 8),
+        AppPanel(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            for (final days in [7, 30, 90])
+              Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: ChoiceChip(label: Text('$days روز'), selected: _days == days,
+                  onSelected: _busy ? null : (_) {
+                    if (_days == days) return;
+                    setState(() { _days = days; _records = []; }); _reload();
+                  }))),
+          ]),
+          const SizedBox(height: 8),
+          AnimatedSize(duration: AppMotion.duration(context), curve: AppMotion.curve,
+            child: _loading ? const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
+              : _error != null ? ListTile(title: Text(_error!),
+                  trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: _reload))
+              : _records.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Column(children: [
+                    Icon(_metricIcon(_metric), size: 36, color: AppPalette.brandInk(context)),
+                    const SizedBox(height: 8),
+                    Text('در $_days روز گذشته برای ${_metric.label} داده‌ای ثبت نشده است.', textAlign: TextAlign.center),
+                  ]))
+              : HealthChart(metric: _metric, records: _records)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _busy ? null : () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => HealthReportScreen(
+              profile: widget.profile, metric: _metric, repository: widget.repository, initialDays: _days))),
+            icon: const Icon(Icons.assignment_outlined), label: const Text('نمودار و نمایش به پزشک')),
+        ])),
+        const SizedBox(height: 19),
+        const AppSectionHeading('اندازه‌گیری‌های اخیر', icon: Icons.history),
+        const SizedBox(height: 8),
+        if (_recentCombined.isEmpty)
+          const AppPanel(child: Text('پس از اولین ثبت، سوابق شما اینجا نمایش داده می‌شوند.'))
+        else ...[
+          TextField(onChanged: (v) => setState(() => _historyQuery = v),
+            decoration: const InputDecoration(hintText: 'جست‌وجو در سوابق', prefixIcon: Icon(Icons.search))),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('فقط شاخص انتخاب‌شده'),
+            value: _onlySelectedMetric, onChanged: (v) => setState(() => _onlySelectedMetric = v)),
+          AppPanel(padding: EdgeInsets.zero, child: Column(children: [
+            if (filtered.isEmpty) const Padding(padding: EdgeInsets.all(15), child: Text('نتیجه‌ای پیدا نشد.')),
+            for (final (index, record) in filtered.take(5).indexed) ...[
+              if (index > 0) Divider(height: 1, color: AppPalette.border(context)),
+              _recordTile(record),
+            ],
+            if (filtered.length > 5)
+              TextButton.icon(icon: const Icon(Icons.history), label: Text('همه سوابق (${filtered.length})'),
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('همه سوابق سلامت')),
+                    body: ListView.builder(padding: const EdgeInsets.all(12), itemCount: filtered.length,
+                      itemBuilder: (_, i) => Card(child: ListTile(
+                        title: Text(_reading(filtered[i].metric, filtered[i].primaryMilliunits, filtered[i].secondaryMilliunits)),
+                        subtitle: Text('${HealthMetric.fromCode(filtered[i].metric).label} · ${persianDateLabel(filtered[i].observedAt, showTime: true)}'),
+                      ))))));
+                }),
+          ])),
         ],
-      ])),
-      const SizedBox(height: 11),
-      Wrap(spacing: 6, runSpacing: 4, children: [
-        for (final metric in HealthMetric.values)
-          ChoiceChip(label: Text(metric.label, style: const TextStyle(fontSize: 11)),
-            selected: _metric == metric,
-            onSelected: _busy ? null : (_) {
-              setState(() => _metric = metric);
-              _reload();
-            }),
-      ]),
-      const SizedBox(height: 7),
-      Wrap(spacing: 6, children: [
-        for (final days in [7, 30, 90])
-          ChoiceChip(label: Text(PersianDate.displayDigits('$days روز')),
-            selected: _days == days,
-            onSelected: _busy ? null : (_) {
-              setState(() => _days = days);
-              _reload();
-            }),
-      ]),
-      const SizedBox(height: 11),
-      AppGradientButton(label: 'ثبت ${_metric.label}', icon: Icons.add,
-        onPressed: _busy ? null : () => _edit(), light: true),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(onPressed: _busy ? null : () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => HealthReportScreen(
-          profile: widget.profile, metric: _metric, repository: widget.repository,
-          initialDays: _days))),
-        icon: const Icon(Icons.monitor_heart_outlined),
-        label: const Text('نمودار و نمایش به پزشک')),
-      const SizedBox(height: 17),
-      const AppSectionHeading('پیگیری‌های مراقبتی', icon: Icons.event_available_outlined),
-      const SizedBox(height: 8),
-      AppPanel(padding: EdgeInsets.zero, child: Column(children: [
-        ListTile(leading: const AppIconTile(Icons.calendar_month_outlined),
-          title: const Text('ویزیت‌ها و نوبت‌های پزشک'),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: widget.onOpenCareHub),
-        Divider(height: 1, color: AppPalette.surface(context, AppColors.outline)),
-        ListTile(leading: const AppIconTile(Icons.fact_check_outlined),
-          title: const Text('کارها و چک‌لیست ویزیت'),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: widget.onOpenCareHub),
-      ])),
-      const SizedBox(height: 12),
-      Text('اندازه‌گیری‌ها توسط شما ثبت شده‌اند؛ این برنامه تشخیص پزشکی نمی‌دهد.',
-        style: TextStyle(fontSize: 11, color: AppPalette.ink(context, AppColors.muted)),
-        textAlign: TextAlign.center),
-    ],
-  );
+        const SizedBox(height: 19),
+        const AppSectionHeading('پیگیری‌های مراقبتی', icon: Icons.event_available_outlined),
+        const SizedBox(height: 8),
+        AppPanel(padding: EdgeInsets.zero, child: Column(children: [
+          ListTile(leading: const AppIconTile(Icons.calendar_month_outlined),
+            title: const Text('ویزیت‌ها و نوبت‌های پزشک'), subtitle: const Text('برنامه‌ریزی و چک‌لیست ویزیت'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: widget.onOpenCareSection == null ? widget.onOpenCareHub : () => widget.onOpenCareSection!(1)),
+          Divider(height: 1, color: AppPalette.border(context)),
+          ListTile(leading: const AppIconTile(Icons.fact_check_outlined),
+            title: const Text('کارها و چک‌لیست ویزیت'), subtitle: const Text('پیگیری آزمایش و کارهای مراقبتی'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: widget.onOpenCareSection == null ? widget.onOpenCareHub : () => widget.onOpenCareSection!(0)),
+        ])),
+        const SizedBox(height: 12),
+        Text('اندازه‌گیری‌ها توسط شما ثبت شده‌اند؛ این برنامه تشخیص پزشکی نمی‌دهد.',
+          style: TextStyle(fontSize: 11, color: AppPalette.ink(context, AppColors.muted)), textAlign: TextAlign.center),
+      ],
+    ));
+  }
 
 }
 
@@ -540,7 +576,9 @@ class _HealthEntryFormState extends State<_HealthEntryForm> {
                   AppChoiceOption(metric, metric.label),
               ],
               onChanged: (metric) {
-                if (metric != null) setState(() => _metric = metric);
+                if (metric != null && metric != _metric) setState(() {
+                  _metric = metric; _first.clear(); _second.clear(); _validationError = null;
+                });
               },
             )
           else
@@ -553,6 +591,7 @@ class _HealthEntryFormState extends State<_HealthEntryForm> {
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.monitor_heart_outlined),
               labelText: _metric == HealthMetric.pressure
                   ? 'عدد بالایی فشار (mmHg)'
                   : '${_metric.label} (${_metric.unit})',
@@ -568,6 +607,7 @@ class _HealthEntryFormState extends State<_HealthEntryForm> {
               ),
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.monitor_heart_outlined),
                 labelText: 'عدد پایینی فشار (mmHg)',
               ),
             ),
@@ -595,7 +635,7 @@ class _HealthEntryFormState extends State<_HealthEntryForm> {
               OutlinedButton.icon(
                 onPressed: _pickDate,
                 icon: const Icon(Icons.calendar_today_outlined),
-                label: const Text('تاریخ (شمسی/میلادی)'),
+                label: const Text('تاریخ اندازه‌گیری'),
               ),
               OutlinedButton.icon(
                 onPressed: _pickTime,
