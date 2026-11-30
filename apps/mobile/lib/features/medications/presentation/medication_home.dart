@@ -302,8 +302,10 @@ class _MedicationHomeState extends State<MedicationHome>
     try {
       await _keyboardSettings.invokeMethod<bool>('openAppSettings');
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('از تنظیمات اندروید، بخش برنامه‌ها و همراه دارو را باز کنید.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('از تنظیمات اندروید، بخش برنامه‌ها و همراه دارو را باز کنید.')));
+      }
     }
   }
 

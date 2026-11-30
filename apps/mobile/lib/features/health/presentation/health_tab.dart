@@ -576,9 +576,14 @@ class _HealthEntryFormState extends State<_HealthEntryForm> {
                   AppChoiceOption(metric, metric.label),
               ],
               onChanged: (metric) {
-                if (metric != null && metric != _metric) setState(() {
-                  _metric = metric; _first.clear(); _second.clear(); _validationError = null;
-                });
+                if (metric != null && metric != _metric) {
+                  setState(() {
+                    _metric = metric;
+                    _first.clear();
+                    _second.clear();
+                    _validationError = null;
+                  });
+                }
               },
             )
           else
